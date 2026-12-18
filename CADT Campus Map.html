@@ -1,0 +1,1137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CADT Campus Map</title>
+<meta name="claude:search" content="An interactive campus map of CADT. Tap a building pin or search a room like A001 to see which classes are on each floor, and show your live location on campus. Looks like a simple navy and gold campus wayfinding map.">
+<style>
+/* required styles */
+
+.leaflet-pane,
+.leaflet-tile,
+.leaflet-marker-icon,
+.leaflet-marker-shadow,
+.leaflet-tile-container,
+.leaflet-pane > svg,
+.leaflet-pane > canvas,
+.leaflet-zoom-box,
+.leaflet-image-layer,
+.leaflet-layer {
+	position: absolute;
+	left: 0;
+	top: 0;
+	}
+.leaflet-container {
+	overflow: hidden;
+	}
+.leaflet-tile,
+.leaflet-marker-icon,
+.leaflet-marker-shadow {
+	-webkit-user-select: none;
+	   -moz-user-select: none;
+	        user-select: none;
+	  -webkit-user-drag: none;
+	}
+/* Prevents IE11 from highlighting tiles in blue */
+.leaflet-tile::selection {
+	background: transparent;
+}
+/* Safari renders non-retina tile on retina better with this, but Chrome is worse */
+.leaflet-safari .leaflet-tile {
+	image-rendering: -webkit-optimize-contrast;
+	}
+/* hack that prevents hw layers "stretching" when loading new tiles */
+.leaflet-safari .leaflet-tile-container {
+	width: 1600px;
+	height: 1600px;
+	-webkit-transform-origin: 0 0;
+	}
+.leaflet-marker-icon,
+.leaflet-marker-shadow {
+	display: block;
+	}
+/* .leaflet-container svg: reset svg max-width decleration shipped in Joomla! (joomla.org) 3.x */
+/* .leaflet-container img: map is broken in FF if you have max-width: 100% on tiles */
+.leaflet-container .leaflet-overlay-pane svg {
+	max-width: none !important;
+	max-height: none !important;
+	}
+.leaflet-container .leaflet-marker-pane img,
+.leaflet-container .leaflet-shadow-pane img,
+.leaflet-container .leaflet-tile-pane img,
+.leaflet-container img.leaflet-image-layer,
+.leaflet-container .leaflet-tile {
+	max-width: none !important;
+	max-height: none !important;
+	width: auto;
+	padding: 0;
+	}
+
+.leaflet-container img.leaflet-tile {
+	/* See: https://bugs.chromium.org/p/chromium/issues/detail?id=600120 */
+	mix-blend-mode: plus-lighter;
+}
+
+.leaflet-container.leaflet-touch-zoom {
+	-ms-touch-action: pan-x pan-y;
+	touch-action: pan-x pan-y;
+	}
+.leaflet-container.leaflet-touch-drag {
+	-ms-touch-action: pinch-zoom;
+	/* Fallback for FF which doesn't support pinch-zoom */
+	touch-action: none;
+	touch-action: pinch-zoom;
+}
+.leaflet-container.leaflet-touch-drag.leaflet-touch-zoom {
+	-ms-touch-action: none;
+	touch-action: none;
+}
+.leaflet-container {
+	-webkit-tap-highlight-color: transparent;
+}
+.leaflet-container a {
+	-webkit-tap-highlight-color: rgba(51, 181, 229, 0.4);
+}
+.leaflet-tile {
+	filter: inherit;
+	visibility: hidden;
+	}
+.leaflet-tile-loaded {
+	visibility: inherit;
+	}
+.leaflet-zoom-box {
+	width: 0;
+	height: 0;
+	-moz-box-sizing: border-box;
+	     box-sizing: border-box;
+	z-index: 800;
+	}
+/* workaround for https://bugzilla.mozilla.org/show_bug.cgi?id=888319 */
+.leaflet-overlay-pane svg {
+	-moz-user-select: none;
+	}
+
+.leaflet-pane         { z-index: 400; }
+
+.leaflet-tile-pane    { z-index: 200; }
+.leaflet-overlay-pane { z-index: 400; }
+.leaflet-shadow-pane  { z-index: 500; }
+.leaflet-marker-pane  { z-index: 600; }
+.leaflet-tooltip-pane   { z-index: 650; }
+.leaflet-popup-pane   { z-index: 700; }
+
+.leaflet-map-pane canvas { z-index: 100; }
+.leaflet-map-pane svg    { z-index: 200; }
+
+.leaflet-vml-shape {
+	width: 1px;
+	height: 1px;
+	}
+.lvml {
+	behavior: url(#default#VML);
+	display: inline-block;
+	position: absolute;
+	}
+
+
+/* control positioning */
+
+.leaflet-control {
+	position: relative;
+	z-index: 800;
+	pointer-events: visiblePainted; /* IE 9-10 doesn't have auto */
+	pointer-events: auto;
+	}
+.leaflet-top,
+.leaflet-bottom {
+	position: absolute;
+	z-index: 1000;
+	pointer-events: none;
+	}
+.leaflet-top {
+	top: 0;
+	}
+.leaflet-right {
+	right: 0;
+	}
+.leaflet-bottom {
+	bottom: 0;
+	}
+.leaflet-left {
+	left: 0;
+	}
+.leaflet-control {
+	float: left;
+	clear: both;
+	}
+.leaflet-right .leaflet-control {
+	float: right;
+	}
+.leaflet-top .leaflet-control {
+	margin-top: 10px;
+	}
+.leaflet-bottom .leaflet-control {
+	margin-bottom: 10px;
+	}
+.leaflet-left .leaflet-control {
+	margin-left: 10px;
+	}
+.leaflet-right .leaflet-control {
+	margin-right: 10px;
+	}
+
+
+/* zoom and fade animations */
+
+.leaflet-fade-anim .leaflet-popup {
+	opacity: 0;
+	-webkit-transition: opacity 0.2s linear;
+	   -moz-transition: opacity 0.2s linear;
+	        transition: opacity 0.2s linear;
+	}
+.leaflet-fade-anim .leaflet-map-pane .leaflet-popup {
+	opacity: 1;
+	}
+.leaflet-zoom-animated {
+	-webkit-transform-origin: 0 0;
+	    -ms-transform-origin: 0 0;
+	        transform-origin: 0 0;
+	}
+svg.leaflet-zoom-animated {
+	will-change: transform;
+}
+
+.leaflet-zoom-anim .leaflet-zoom-animated {
+	-webkit-transition: -webkit-transform 0.25s cubic-bezier(0,0,0.25,1);
+	   -moz-transition:    -moz-transform 0.25s cubic-bezier(0,0,0.25,1);
+	        transition:         transform 0.25s cubic-bezier(0,0,0.25,1);
+	}
+.leaflet-zoom-anim .leaflet-tile,
+.leaflet-pan-anim .leaflet-tile {
+	-webkit-transition: none;
+	   -moz-transition: none;
+	        transition: none;
+	}
+
+.leaflet-zoom-anim .leaflet-zoom-hide {
+	visibility: hidden;
+	}
+
+
+/* cursors */
+
+.leaflet-interactive {
+	cursor: pointer;
+	}
+.leaflet-grab {
+	cursor: -webkit-grab;
+	cursor:    -moz-grab;
+	cursor:         grab;
+	}
+.leaflet-crosshair,
+.leaflet-crosshair .leaflet-interactive {
+	cursor: crosshair;
+	}
+.leaflet-popup-pane,
+.leaflet-control {
+	cursor: auto;
+	}
+.leaflet-dragging .leaflet-grab,
+.leaflet-dragging .leaflet-grab .leaflet-interactive,
+.leaflet-dragging .leaflet-marker-draggable {
+	cursor: move;
+	cursor: -webkit-grabbing;
+	cursor:    -moz-grabbing;
+	cursor:         grabbing;
+	}
+
+/* marker & overlays interactivity */
+.leaflet-marker-icon,
+.leaflet-marker-shadow,
+.leaflet-image-layer,
+.leaflet-pane > svg path,
+.leaflet-tile-container {
+	pointer-events: none;
+	}
+
+.leaflet-marker-icon.leaflet-interactive,
+.leaflet-image-layer.leaflet-interactive,
+.leaflet-pane > svg path.leaflet-interactive,
+svg.leaflet-image-layer.leaflet-interactive path {
+	pointer-events: visiblePainted; /* IE 9-10 doesn't have auto */
+	pointer-events: auto;
+	}
+
+/* visual tweaks */
+
+.leaflet-container {
+	background: #ddd;
+	outline-offset: 1px;
+	}
+.leaflet-container a {
+	color: #0078A8;
+	}
+.leaflet-zoom-box {
+	border: 2px dotted #38f;
+	background: rgba(255,255,255,0.5);
+	}
+
+
+/* general typography */
+.leaflet-container {
+	font-family: "Helvetica Neue", Arial, Helvetica, sans-serif;
+	font-size: 12px;
+	font-size: 0.75rem;
+	line-height: 1.5;
+	}
+
+
+/* general toolbar styles */
+
+.leaflet-bar {
+	box-shadow: 0 1px 5px rgba(0,0,0,0.65);
+	border-radius: 4px;
+	}
+.leaflet-bar a {
+	background-color: #fff;
+	border-bottom: 1px solid #ccc;
+	width: 26px;
+	height: 26px;
+	line-height: 26px;
+	display: block;
+	text-align: center;
+	text-decoration: none;
+	color: black;
+	}
+.leaflet-bar a,
+.leaflet-control-layers-toggle {
+	background-position: 50% 50%;
+	background-repeat: no-repeat;
+	display: block;
+	}
+.leaflet-bar a:hover,
+.leaflet-bar a:focus {
+	background-color: #f4f4f4;
+	}
+.leaflet-bar a:first-child {
+	border-top-left-radius: 4px;
+	border-top-right-radius: 4px;
+	}
+.leaflet-bar a:last-child {
+	border-bottom-left-radius: 4px;
+	border-bottom-right-radius: 4px;
+	border-bottom: none;
+	}
+.leaflet-bar a.leaflet-disabled {
+	cursor: default;
+	background-color: #f4f4f4;
+	color: #bbb;
+	}
+
+.leaflet-touch .leaflet-bar a {
+	width: 30px;
+	height: 30px;
+	line-height: 30px;
+	}
+.leaflet-touch .leaflet-bar a:first-child {
+	border-top-left-radius: 2px;
+	border-top-right-radius: 2px;
+	}
+.leaflet-touch .leaflet-bar a:last-child {
+	border-bottom-left-radius: 2px;
+	border-bottom-right-radius: 2px;
+	}
+
+/* zoom control */
+
+.leaflet-control-zoom-in,
+.leaflet-control-zoom-out {
+	font: bold 18px 'Lucida Console', Monaco, monospace;
+	text-indent: 1px;
+	}
+
+.leaflet-touch .leaflet-control-zoom-in, .leaflet-touch .leaflet-control-zoom-out  {
+	font-size: 22px;
+	}
+
+
+/* layers control */
+
+.leaflet-control-layers {
+	box-shadow: 0 1px 5px rgba(0,0,0,0.4);
+	background: #fff;
+	border-radius: 5px;
+	}
+.leaflet-control-layers-toggle {
+	background-image: url(images/layers.png);
+	width: 36px;
+	height: 36px;
+	}
+.leaflet-retina .leaflet-control-layers-toggle {
+	background-image: url(images/layers-2x.png);
+	background-size: 26px 26px;
+	}
+.leaflet-touch .leaflet-control-layers-toggle {
+	width: 44px;
+	height: 44px;
+	}
+.leaflet-control-layers .leaflet-control-layers-list,
+.leaflet-control-layers-expanded .leaflet-control-layers-toggle {
+	display: none;
+	}
+.leaflet-control-layers-expanded .leaflet-control-layers-list {
+	display: block;
+	position: relative;
+	}
+.leaflet-control-layers-expanded {
+	padding: 6px 10px 6px 6px;
+	color: #333;
+	background: #fff;
+	}
+.leaflet-control-layers-scrollbar {
+	overflow-y: scroll;
+	overflow-x: hidden;
+	padding-right: 5px;
+	}
+.leaflet-control-layers-selector {
+	margin-top: 2px;
+	position: relative;
+	top: 1px;
+	}
+.leaflet-control-layers label {
+	display: block;
+	font-size: 13px;
+	font-size: 1.08333em;
+	}
+.leaflet-control-layers-separator {
+	height: 0;
+	border-top: 1px solid #ddd;
+	margin: 5px -10px 5px -6px;
+	}
+
+/* Default icon URLs */
+.leaflet-default-icon-path { /* used only in path-guessing heuristic, see L.Icon.Default */
+	background-image: url(images/marker-icon.png);
+	}
+
+
+/* attribution and scale controls */
+
+.leaflet-container .leaflet-control-attribution {
+	background: #fff;
+	background: rgba(255, 255, 255, 0.8);
+	margin: 0;
+	}
+.leaflet-control-attribution,
+.leaflet-control-scale-line {
+	padding: 0 5px;
+	color: #333;
+	line-height: 1.4;
+	}
+.leaflet-control-attribution a {
+	text-decoration: none;
+	}
+.leaflet-control-attribution a:hover,
+.leaflet-control-attribution a:focus {
+	text-decoration: underline;
+	}
+.leaflet-attribution-flag {
+	display: inline !important;
+	vertical-align: baseline !important;
+	width: 1em;
+	height: 0.6669em;
+	}
+.leaflet-left .leaflet-control-scale {
+	margin-left: 5px;
+	}
+.leaflet-bottom .leaflet-control-scale {
+	margin-bottom: 5px;
+	}
+.leaflet-control-scale-line {
+	border: 2px solid #777;
+	border-top: none;
+	line-height: 1.1;
+	padding: 2px 5px 1px;
+	white-space: nowrap;
+	-moz-box-sizing: border-box;
+	     box-sizing: border-box;
+	background: rgba(255, 255, 255, 0.8);
+	text-shadow: 1px 1px #fff;
+	}
+.leaflet-control-scale-line:not(:first-child) {
+	border-top: 2px solid #777;
+	border-bottom: none;
+	margin-top: -2px;
+	}
+.leaflet-control-scale-line:not(:first-child):not(:last-child) {
+	border-bottom: 2px solid #777;
+	}
+
+.leaflet-touch .leaflet-control-attribution,
+.leaflet-touch .leaflet-control-layers,
+.leaflet-touch .leaflet-bar {
+	box-shadow: none;
+	}
+.leaflet-touch .leaflet-control-layers,
+.leaflet-touch .leaflet-bar {
+	border: 2px solid rgba(0,0,0,0.2);
+	background-clip: padding-box;
+	}
+
+
+/* popup */
+
+.leaflet-popup {
+	position: absolute;
+	text-align: center;
+	margin-bottom: 20px;
+	}
+.leaflet-popup-content-wrapper {
+	padding: 1px;
+	text-align: left;
+	border-radius: 12px;
+	}
+.leaflet-popup-content {
+	margin: 13px 24px 13px 20px;
+	line-height: 1.3;
+	font-size: 13px;
+	font-size: 1.08333em;
+	min-height: 1px;
+	}
+.leaflet-popup-content p {
+	margin: 17px 0;
+	margin: 1.3em 0;
+	}
+.leaflet-popup-tip-container {
+	width: 40px;
+	height: 20px;
+	position: absolute;
+	left: 50%;
+	margin-top: -1px;
+	margin-left: -20px;
+	overflow: hidden;
+	pointer-events: none;
+	}
+.leaflet-popup-tip {
+	width: 17px;
+	height: 17px;
+	padding: 1px;
+
+	margin: -10px auto 0;
+	pointer-events: auto;
+
+	-webkit-transform: rotate(45deg);
+	   -moz-transform: rotate(45deg);
+	    -ms-transform: rotate(45deg);
+	        transform: rotate(45deg);
+	}
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+	background: white;
+	color: #333;
+	box-shadow: 0 3px 14px rgba(0,0,0,0.4);
+	}
+.leaflet-container a.leaflet-popup-close-button {
+	position: absolute;
+	top: 0;
+	right: 0;
+	border: none;
+	text-align: center;
+	width: 24px;
+	height: 24px;
+	font: 16px/24px Tahoma, Verdana, sans-serif;
+	color: #757575;
+	text-decoration: none;
+	background: transparent;
+	}
+.leaflet-container a.leaflet-popup-close-button:hover,
+.leaflet-container a.leaflet-popup-close-button:focus {
+	color: #585858;
+	}
+.leaflet-popup-scrolled {
+	overflow: auto;
+	}
+
+.leaflet-oldie .leaflet-popup-content-wrapper {
+	-ms-zoom: 1;
+	}
+.leaflet-oldie .leaflet-popup-tip {
+	width: 24px;
+	margin: 0 auto;
+
+	-ms-filter: "progid:DXImageTransform.Microsoft.Matrix(M11=0.70710678, M12=0.70710678, M21=-0.70710678, M22=0.70710678)";
+	filter: progid:DXImageTransform.Microsoft.Matrix(M11=0.70710678, M12=0.70710678, M21=-0.70710678, M22=0.70710678);
+	}
+
+.leaflet-oldie .leaflet-control-zoom,
+.leaflet-oldie .leaflet-control-layers,
+.leaflet-oldie .leaflet-popup-content-wrapper,
+.leaflet-oldie .leaflet-popup-tip {
+	border: 1px solid #999;
+	}
+
+
+/* div icon */
+
+.leaflet-div-icon {
+	background: #fff;
+	border: 1px solid #666;
+	}
+
+
+/* Tooltip */
+/* Base styles for the element that has a tooltip */
+.leaflet-tooltip {
+	position: absolute;
+	padding: 6px;
+	background-color: #fff;
+	border: 1px solid #fff;
+	border-radius: 3px;
+	color: #222;
+	white-space: nowrap;
+	-webkit-user-select: none;
+	-moz-user-select: none;
+	-ms-user-select: none;
+	user-select: none;
+	pointer-events: none;
+	box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+	}
+.leaflet-tooltip.leaflet-interactive {
+	cursor: pointer;
+	pointer-events: auto;
+	}
+.leaflet-tooltip-top:before,
+.leaflet-tooltip-bottom:before,
+.leaflet-tooltip-left:before,
+.leaflet-tooltip-right:before {
+	position: absolute;
+	pointer-events: none;
+	border: 6px solid transparent;
+	background: transparent;
+	content: "";
+	}
+
+/* Directions */
+
+.leaflet-tooltip-bottom {
+	margin-top: 6px;
+}
+.leaflet-tooltip-top {
+	margin-top: -6px;
+}
+.leaflet-tooltip-bottom:before,
+.leaflet-tooltip-top:before {
+	left: 50%;
+	margin-left: -6px;
+	}
+.leaflet-tooltip-top:before {
+	bottom: 0;
+	margin-bottom: -12px;
+	border-top-color: #fff;
+	}
+.leaflet-tooltip-bottom:before {
+	top: 0;
+	margin-top: -12px;
+	margin-left: -6px;
+	border-bottom-color: #fff;
+	}
+.leaflet-tooltip-left {
+	margin-left: -6px;
+}
+.leaflet-tooltip-right {
+	margin-left: 6px;
+}
+.leaflet-tooltip-left:before,
+.leaflet-tooltip-right:before {
+	top: 50%;
+	margin-top: -6px;
+	}
+.leaflet-tooltip-left:before {
+	right: 0;
+	margin-right: -12px;
+	border-left-color: #fff;
+	}
+.leaflet-tooltip-right:before {
+	left: 0;
+	margin-left: -12px;
+	border-right-color: #fff;
+	}
+
+/* Printing */
+
+@media print {
+	/* Prevent printers from removing background-images of controls. */
+	.leaflet-control {
+		-webkit-print-color-adjust: exact;
+		print-color-adjust: exact;
+		}
+	}
+
+</style>
+<style>
+  :root {
+    --ink: #14283c;
+    --paper: #f4f6f8;
+    --line: #d3dae1;
+    --accent: #f0a81c;
+    --accent-ink: #3a2700;
+    --muted: #5d6c7b;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* top bar */
+  header {
+    background: var(--ink);
+    color: #fff;
+    padding: 10px 12px 12px;
+    position: relative;
+    z-index: 1000;
+  }
+  header h1 { font-size: 1.05rem; margin: 0 0 8px; font-weight: 650; letter-spacing: .01em; }
+  .searchrow { display: flex; gap: 8px; }
+  #search {
+    flex: 1; min-width: 0;
+    padding: 10px 12px; border-radius: 8px; border: 0;
+    font-size: 1rem; background: #fff; color: var(--ink);
+  }
+  #locBtn {
+    border: 0; border-radius: 8px; padding: 0 12px;
+    background: var(--accent); color: var(--accent-ink);
+    font-weight: 650; font-size: .9rem; cursor: pointer; white-space: nowrap;
+  }
+  #locBtn[aria-pressed="true"] { background: #fff; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  #results {
+    position: absolute; left: 12px; right: 12px; top: 100%;
+    background: #fff; color: var(--ink);
+    border-radius: 0 0 10px 10px; box-shadow: 0 8px 20px rgba(0,0,0,.25);
+    max-height: 45vh; overflow-y: auto; display: none;
+  }
+  #results button {
+    display: block; width: 100%; text-align: left; background: none; border: 0;
+    border-bottom: 1px solid var(--line); padding: 10px 12px; font: inherit; cursor: pointer;
+  }
+  #results button:hover { background: var(--paper); }
+  #results small { display: block; color: var(--muted); }
+  #results .none { padding: 12px; color: var(--muted); }
+
+  /* map */
+  #map { flex: 1; min-height: 0; background: #e6ebef; }
+  .pin {
+    width: 38px; height: 38px; border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg); background: var(--ink); border: 3px solid var(--accent);
+    display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.4);
+  }
+  .pin span { transform: rotate(45deg); color: #fff; font-weight: 700; font-size: 1.05rem; }
+  .pin.active { background: var(--accent); border-color: var(--ink); }
+  .pin.active span { color: var(--ink); }
+  .bname {
+    background: var(--ink); color: #fff; border: 0; border-radius: 6px;
+    font-weight: 600; box-shadow: none; padding: 3px 7px;
+  }
+  .bname::before { display: none; }
+  .me {
+    width: 16px; height: 16px; border-radius: 50%; background: #1b7cf0;
+    border: 3px solid #fff; box-shadow: 0 0 0 2px #1b7cf0, 0 0 12px rgba(27,124,240,.6);
+  }
+
+  #toast {
+    position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
+    z-index: 900; background: var(--ink); color: #fff; padding: 8px 14px;
+    border-radius: 8px; font-size: .9rem; display: none; max-width: 90%; text-align: center;
+  }
+
+  /* bottom panel */
+  #panel {
+    background: #fff; border-top: 1px solid var(--line);
+    max-height: 40vh; display: none; flex-direction: column;
+    box-shadow: 0 -4px 14px rgba(0,0,0,.12); position: relative; z-index: 1000;
+  }
+  #panel.open { display: flex; }
+  .toprow { display: flex; align-items: center; }
+  .toprow #tabs { flex: 1; min-width: 0; }
+  #closeBtn {
+    flex: none; width: 40px; height: 40px; margin-right: 8px;
+    border: 0; border-radius: 50%; background: var(--paper); color: var(--ink);
+    display: grid; place-items: center; cursor: pointer;
+  }
+  #closeBtn:hover { background: var(--line); }
+  .row { display: flex; flex: none; gap: 6px; padding: 8px 12px; overflow-x: auto; }
+  .row + .row { padding-top: 0; }
+  .chip {
+    flex: none; border: 1.5px solid var(--ink); background: #fff; color: var(--ink);
+    border-radius: 999px; padding: 6px 14px; font: inherit; font-weight: 600; cursor: pointer;
+  }
+  .chip[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .chip.floor { border-color: var(--line); font-weight: 500; }
+  .chip.floor[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 650; }
+  #classes { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 12px 12px; }
+  #classes h2 { font-size: .95rem; margin: 6px 0; color: var(--muted); font-weight: 600; }
+  #classes ul { list-style: none; margin: 0; padding: 0; }
+  #classes li {
+    display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line);
+  }
+  #classes li b { flex: none; min-width: 3.6em; }
+  #classes li.hl { background: #fff4d6; margin: 0 -12px; padding-left: 12px; padding-right: 12px; }
+  .hint { padding: 4px 12px 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1 id="title"></h1>
+  <div class="searchrow">
+    <input id="search" type="search" placeholder="Search a room or class, e.g. A001" autocomplete="off" aria-label="Search rooms or classes">
+    <button id="locBtn" aria-pressed="false">My location</button>
+  </div>
+  <div id="results"></div>
+</header>
+
+<div id="map"></div>
+<div id="toast" role="status"></div>
+
+<section id="panel" aria-label="Buildings and classes">
+  <div class="toprow">
+    <div class="row" id="tabs"></div>
+    <button id="closeBtn" aria-label="Close">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+        <path d="M3 3 L15 15 M15 3 L3 15" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+      </svg>
+    </button>
+  </div>
+  <div class="row" id="floors"></div>
+  <div id="classes"></div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+
+
+const MAP_TITLE = "CADT Campus Map";
+
+
+const CORNER_BOTTOM_LEFT  = [11.652717, 104.911602];
+const CORNER_BOTTOM_RIGHT = [11.652855, 104.912196];
+const CORNER_TOP_RIGHT    = [11.654725, 104.911689];
+const CORNER_TOP_LEFT     = [11.654570, 104.911029];
+
+  
+const BUILDINGS = [
+  {
+    id: "A",
+    name: "IDT BUILDING",
+    lat: 11.652965,
+    lng: 104.911906,
+    floors: {
+      "1": [
+        { room: "A001", name: "Laboratory" },
+        { room: "A002", name: "..." },
+        { room: "A003", name: "Deputy Director General" },
+        { room: "A004", name: "..." },
+        { room: "A005", name: "Student Affairs Unit" },
+        { room: "A006", name: "..." },
+        { room: "A007", name: "Classroom" },
+        { room: "A008", name: "Classroom" },
+        { room: "A009", name: "Classroom" },
+        { room: "A010", name: "Classroom" },
+      ],
+      "2": [
+        { room: "A101", name: "Faculty" },
+        { room: "A102", name: "..." },
+        { room: "A103", name: "Vice President,CADT" },
+        { room: "A104", name: "Kitchen" },
+        { room: "A105", name: "Deputy Director General" },
+        { room: "A106", name: "Studio Room" },
+        { room: "A107", name: "Meeting Room" },
+        { room: "A108", name: "Deputy Director General" },
+        { room: "A109", name: "Meeting Room" },
+        { room: "A110", name: "Studio Room" },
+        { room: "A111", name: "Lecturer's Lounge" },
+        { room: "A112", name: "Laboratory" },
+        { room: "A113", name: "Laboratory" },
+        { room: "A114", name: "Laboratory" },
+      ],
+      "3": [
+        { room: "A201", name: "Classroom" },
+        { room: "A202", name: "Student Association" },
+        { room: "A203", name: "Classroom" },
+        { room: "A204", name: "Conference Hall" },
+        { room: "A205", name: "Classroom" },
+        { room: "A206", name: "Laboratory" },
+        { room: "A207", name: "Classroom" },
+        { room: "A208", name: "Laboratory" },
+        { room: "A209", name: "Classroom" },
+      ],
+    },
+  },
+  {
+    id: "B",
+    name: "IDG BUILDING",
+    lat: 11.653567,
+    lng: 104.911962,
+    floors: {
+      "1": [
+        { room: "B101", name: "Sample class one" },
+      ],
+      "2": [
+        { room: "B201", name: "Sample class two" },
+      ],
+    },
+  },
+  {
+    id: "C",
+    name: "Building C",
+    lat: 11.654266,
+    lng: 104.911413,
+    floors: {
+      "1": [
+        { room: "C101", name: "Sample class one" },
+      ],
+      "2": [
+        { room: "C201", name: "Sample class two" },
+      ],
+    },
+  },
+  {
+    
+    id: "CC",
+    name: "CodeCup",
+    lat: 11.654062,
+    lng: 104.911832,
+    note: "CodeCup",   // <-- REPLACE with a short description (opening hours, what it is...)
+    floors: {},
+  },
+];
+
+/* ======================= END OF EDITABLE BLOCK ======================= */
+
+
+/* ---------- helpers ---------- */
+const $ = (id) => document.getElementById(id);
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+function floorKeys(b) {
+  return Object.keys(b.floors).sort((a, c) =>
+    a.localeCompare(c, undefined, { numeric: true }));
+}
+function floorLabel(k) { return /^\d+$/.test(k) ? "Floor " + k : k; }
+
+document.title = MAP_TITLE;
+$("title").textContent = MAP_TITLE;
+
+/* ---------- map locked to campus ---------- */
+const CAMPUS_POLYGON = [CORNER_BOTTOM_LEFT, CORNER_BOTTOM_RIGHT, CORNER_TOP_RIGHT, CORNER_TOP_LEFT];
+const bounds = L.latLngBounds(CAMPUS_POLYGON);   // box around the four corners, used for zoom and panning limits
+
+/* true if a point is inside the four-corner campus shape */
+function insideCampus(latlng) {
+  let inside = false;
+  for (let i = 0, j = CAMPUS_POLYGON.length - 1; i < CAMPUS_POLYGON.length; j = i++) {
+    const [yi, xi] = CAMPUS_POLYGON[i], [yj, xj] = CAMPUS_POLYGON[j];
+    if ((yi > latlng.lat) !== (yj > latlng.lat) &&
+        latlng.lng < ((xj - xi) * (latlng.lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+const map = L.map("map", {
+  maxBounds: bounds.pad(0.1),
+  maxBoundsViscosity: 1.0,
+  maxZoom: 20,
+  zoomControl: true,
+});
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxNativeZoom: 19,
+  maxZoom: 20,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+}).addTo(map);
+map.fitBounds(bounds);
+const ZOOM_OUT_EXTRA = 1;        // how many zoom steps past the campus view people can zoom out (0 = none)
+map.setMinZoom(map.getZoom() - ZOOM_OUT_EXTRA);
+
+/* Dark mask over everything outside the campus, so zooming out still only shows the school */
+L.polygon([
+  [[85, -180], [85, 180], [-85, 180], [-85, -180]],   // the whole world
+  CAMPUS_POLYGON                                       // hole = campus
+], { stroke: false, fillColor: "#14283c", fillOpacity: 0.92, interactive: false }).addTo(map);
+
+L.polygon(CAMPUS_POLYGON, { color: "#f0a81c", weight: 2, fill: false, dashArray: "6 6", interactive: false }).addTo(map);
+
+/* ---------- state ---------- */
+let sel = { b: null, f: null, hl: null };
+const markers = [];
+
+BUILDINGS.forEach((b, i) => {
+  const icon = L.divIcon({
+    className: "",
+    html: '<div class="pin" id="pin' + i + '"><span></span></div>',
+    iconSize: [38, 38],
+    iconAnchor: [10, 38],
+  });
+  const m = L.marker([b.lat, b.lng], { icon, title: b.name, keyboard: true }).addTo(map);
+  m.bindTooltip(b.name, { permanent: true, direction: "right", offset: [18, -20], className: "bname" });
+  m.on("click", () => select(i));
+  m.on("add", () => { const s = document.querySelector("#pin" + i + " span"); if (s) s.textContent = b.id; });
+  markers.push(m);
+});
+
+/* ---------- panel ---------- */
+function select(bi, floor, hl, fly = true) {
+  const b = BUILDINGS[bi];
+  const keys = floorKeys(b);
+  sel = { b: bi, f: floor && b.floors[floor] ? floor : keys[0], hl: hl || null };
+  render();
+  $("panel").classList.add("open");
+  map.invalidateSize();
+  if (fly) map.flyTo([b.lat, b.lng], Math.max(map.getZoom(), 19), { duration: 0.6 });
+}
+
+function closePanel() {
+  sel = { b: null, f: null, hl: null };
+  render();
+  $("panel").classList.remove("open");
+  map.invalidateSize();
+}
+$("closeBtn").onclick = closePanel;
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePanel(); });
+
+function render() {
+  const tabs = $("tabs"), floors = $("floors"), classes = $("classes");
+  tabs.replaceChildren(); floors.replaceChildren(); classes.replaceChildren();
+
+  BUILDINGS.forEach((b, i) => {
+    const c = el("button", "chip", b.name);
+    c.setAttribute("aria-pressed", String(sel.b === i));
+    c.onclick = () => select(i);
+    tabs.appendChild(c);
+    const pin = $("pin" + i);
+    if (pin) pin.classList.toggle("active", sel.b === i);
+  });
+
+  if (sel.b === null) {
+    floors.style.display = "none";
+    classes.appendChild(el("p", "hint", "Tap a building to see which classes are on each floor."));
+    return;
+  }
+
+  const b = BUILDINGS[sel.b];
+  if (!floorKeys(b).length) {          // a place without classes, e.g. CodeCup
+    floors.style.display = "none";
+    classes.appendChild(el("h2", "", b.name));
+    if (b.note) classes.appendChild(el("p", "hint", b.note));
+    return;
+  }
+  floors.style.display = "";
+  floorKeys(b).forEach((k) => {
+    const c = el("button", "chip floor", floorLabel(k));
+    c.setAttribute("aria-pressed", String(sel.f === k));
+    c.onclick = () => { sel.f = k; sel.hl = null; render(); };
+    floors.appendChild(c);
+  });
+
+  classes.appendChild(el("h2", "", b.name + " · " + floorLabel(sel.f)));
+  const ul = el("ul");
+  const list = b.floors[sel.f] || [];
+  if (!list.length) ul.appendChild(el("li", "", "No classes listed on this floor."));
+  list.forEach((c) => {
+    const li = el("li", c.room === sel.hl ? "hl" : "");
+    li.appendChild(el("b", "", c.room));
+    li.appendChild(el("span", "", c.name));
+    ul.appendChild(li);
+  });
+  classes.appendChild(ul);
+  const hl = ul.querySelector(".hl");
+  if (hl) hl.scrollIntoView({ block: "nearest" });
+}
+
+/* ---------- search ---------- */
+const searchBox = $("search"), results = $("results");
+searchBox.addEventListener("input", () => {
+  const q = searchBox.value.trim().toLowerCase();
+  results.replaceChildren();
+  if (!q) { results.style.display = "none"; return; }
+
+  const hits = [];
+  BUILDINGS.forEach((b, bi) => floorKeys(b).forEach((f) => b.floors[f].forEach((c) => {
+    if ((c.room + " " + c.name).toLowerCase().includes(q)) hits.push({ bi, f, c });
+  })));
+
+  results.style.display = "block";
+  if (!hits.length) { results.appendChild(el("div", "none", "No match. Try a room number like A001.")); return; }
+  hits.slice(0, 12).forEach(({ bi, f, c }) => {
+    const btn = el("button", "", c.room + " · " + c.name);
+    btn.appendChild(el("small", "", BUILDINGS[bi].name + ", " + floorLabel(f)));
+    btn.onclick = () => {
+      select(bi, f, c.room);
+      searchBox.value = "";
+      results.style.display = "none";
+    };
+    results.appendChild(btn);
+  });
+});
+document.addEventListener("click", (e) => {
+  if (!results.contains(e.target) && e.target !== searchBox) results.style.display = "none";
+});
+
+/* ---------- live location ---------- */
+let meMarker = null, watching = false, firstFix = true;
+const locBtn = $("locBtn"), toastEl = $("toast");
+let toastTimer;
+function toast(msg) {
+  toastEl.textContent = msg; toastEl.style.display = "block";
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (toastEl.style.display = "none"), 4000);
+}
+
+locBtn.onclick = () => {
+  if (watching) {
+    map.stopLocate(); watching = false; firstFix = true;
+    locBtn.setAttribute("aria-pressed", "false");
+    if (meMarker) { map.removeLayer(meMarker); meMarker = null; }
+    return;
+  }
+  if (!navigator.geolocation) { toast("This browser can't share your location."); return; }
+  watching = true;
+  locBtn.setAttribute("aria-pressed", "true");
+  map.locate({ watch: true, enableHighAccuracy: true, setView: false });
+};
+
+map.on("locationfound", (e) => {
+  if (!insideCampus(e.latlng)) {
+    if (meMarker) { map.removeLayer(meMarker); meMarker = null; }
+    if (firstFix) toast("You're outside the campus. The map only covers CADT.");
+    firstFix = false;
+    return;
+  }
+  if (!meMarker) {
+    meMarker = L.marker(e.latlng, {
+      icon: L.divIcon({ className: "", html: '<div class="me"></div>', iconSize: [16, 16] }),
+      interactive: false,
+    }).addTo(map);
+  } else {
+    meMarker.setLatLng(e.latlng);
+  }
+  if (firstFix) { map.flyTo(e.latlng, Math.max(map.getZoom(), 19)); firstFix = false; }
+});
+map.on("locationerror", () => {
+  watching = false; firstFix = true;
+  locBtn.setAttribute("aria-pressed", "false");
+  toast("Location is blocked. Allow location access for this site and try again.");
+});
+
+render();
+</script>
+</body>
+</html>
