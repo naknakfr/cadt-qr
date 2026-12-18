@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CADT Campus Map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+  :root {
+    --ink: #14283c;
+    --paper: #f4f6f8;
+    --line: #d3dae1;
+    --accent: #f0a81c;
+    --accent-ink: #3a2700;
+    --muted: #5d6c7b;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* top bar */
+  header {
+    background: var(--ink);
+    color: #fff;
+    padding: 10px 12px 12px;
+    position: relative;
+    z-index: 1000;
+  }
+  header h1 { font-size: 1.05rem; margin: 0 0 8px; font-weight: 650; letter-spacing: .01em; }
+  .searchrow { display: flex; gap: 8px; }
+  #search {
+    flex: 1; min-width: 0;
+    padding: 10px 12px; border-radius: 8px; border: 0;
+    font-size: 1rem; background: #fff; color: var(--ink);
+  }
+  #locBtn {
+    border: 0; border-radius: 8px; padding: 0 12px;
+    background: var(--accent); color: var(--accent-ink);
+    font-weight: 650; font-size: .9rem; cursor: pointer; white-space: nowrap;
+  }
+  #locBtn[aria-pressed="true"] { background: #fff; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  #results {
+    position: absolute; left: 12px; right: 12px; top: 100%;
+    background: #fff; color: var(--ink);
+    border-radius: 0 0 10px 10px; box-shadow: 0 8px 20px rgba(0,0,0,.25);
+    max-height: 45vh; overflow-y: auto; display: none;
+  }
+  #results button {
+    display: block; width: 100%; text-align: left; background: none; border: 0;
+    border-bottom: 1px solid var(--line); padding: 10px 12px; font: inherit; cursor: pointer;
+  }
+  #results button:hover { background: var(--paper); }
+  #results small { display: block; color: var(--muted); }
+  #results .none { padding: 12px; color: var(--muted); }
+
+  /* map */
+  #map { flex: 1; min-height: 0; background: #e6ebef; }
+  .pin {
+    width: 38px; height: 38px; border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg); background: var(--ink); border: 3px solid var(--accent);
+    display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.4);
+  }
+  .pin span { transform: rotate(45deg); color: #fff; font-weight: 700; font-size: 1.05rem; }
+  .pin.active { background: var(--accent); border-color: var(--ink); }
+  .pin.active span { color: var(--ink); }
+  .bname {
+    background: var(--ink); color: #fff; border: 0; border-radius: 6px;
+    font-weight: 600; box-shadow: none; padding: 3px 7px;
+  }
+  .bname::before { display: none; }
+  .me {
+    width: 16px; height: 16px; border-radius: 50%; background: #1b7cf0;
+    border: 3px solid #fff; box-shadow: 0 0 0 2px #1b7cf0, 0 0 12px rgba(27,124,240,.6);
+  }
+
+  #toast {
+    position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
+    z-index: 900; background: var(--ink); color: #fff; padding: 8px 14px;
+    border-radius: 8px; font-size: .9rem; display: none; max-width: 90%; text-align: center;
+  }
+
+  /* bottom panel */
+  #panel {
+    background: #fff; border-top: 1px solid var(--line);
+    max-height: 46vh; display: flex; flex-direction: column;
+    box-shadow: 0 -4px 14px rgba(0,0,0,.12); position: relative; z-index: 1000;
+  }
+  .row { display: flex; gap: 6px; padding: 8px 12px; overflow-x: auto; }
+  .row + .row { padding-top: 0; }
+  .chip {
+    flex: none; border: 1.5px solid var(--ink); background: #fff; color: var(--ink);
+    border-radius: 999px; padding: 6px 14px; font: inherit; font-weight: 600; cursor: pointer;
+  }
+  .chip[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .chip.floor { border-color: var(--line); font-weight: 500; }
+  .chip.floor[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 650; }
+  #classes { overflow-y: auto; padding: 0 12px 12px; }
+  #classes h2 { font-size: .95rem; margin: 6px 0; color: var(--muted); font-weight: 600; }
+  #classes ul { list-style: none; margin: 0; padding: 0; }
+  #classes li {
+    display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line);
+  }
+  #classes li b { flex: none; min-width: 3.6em; }
+  #classes li.hl { background: #fff4d6; margin: 0 -12px; padding-left: 12px; padding-right: 12px; }
+  .hint { padding: 4px 12px 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1 id="title"></h1>
+  <div class="searchrow">
+    <input id="search" type="search" placeholder="Search a room or class, e.g. A001" autocomplete="off" aria-label="Search rooms or classes">
+    <button id="locBtn" aria-pressed="false">My location</button>
+  </div>
+  <div id="results"></div>
+</header>
+
+<div id="map"></div>
+<div id="toast" role="status"></div>
+
+<section id="panel" aria-label="Buildings and classes">
+  <div class="row" id="tabs"></div>
+  <div class="row" id="floors"></div>
+  <div id="classes"></div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+/* =====================================================================
+   EDIT THIS BLOCK — everything you need to change is between here and
+   the line that says "END OF EDITABLE BLOCK".
+   ===================================================================== */
+
+const MAP_TITLE = "CADT Campus Map";
+
+/* The map is locked to this rectangle, so nobody can scroll away from campus.
+   Right-click the two opposite corners of the campus in Google Maps, click the
+   numbers at the top of the menu to copy them (latitude, longitude).
+   Format: [latitude, longitude]                                          */
+const CAMPUS_SOUTH_WEST = [11.5690, 104.8950];   // <-- REPLACE (bottom-left corner)
+const CAMPUS_NORTH_EAST = [11.5720, 104.8990];   // <-- REPLACE (top-right corner)
+
+/* One entry per building.
+   lat / lng : right-click the building in Google Maps and copy the numbers.
+   floors    : the key is the floor name shown on the button ("1", "2", "Ground"...).
+               Each class is { room: "A101", name: "Class name" }.
+               Add or delete lines freely; keep the commas between items.      */
+const BUILDINGS = [
+  {
+    id: "A",
+    name: "Building A",
+    lat: 11.5695,   // <-- REPLACE (bottom middle)
+    lng: 104.8970,  // <-- REPLACE
+    floors: {
+      "1": [
+        { room: "A001", name: "Sample class one" },
+        { room: "A002", name: "Sample class two" },
+        { room: "A003", name: "Sample class three" },
+        { room: "A004", name: "Sample class four" },
+      ],
+      "2": [
+        { room: "A101", name: "Sample class five" },
+        { room: "A102", name: "Sample class six" },
+      ],
+      "3": [
+        { room: "A201", name: "Sample class seven" },
+      ],
+    },
+  },
+  {
+    id: "B",
+    name: "Building B",
+    lat: 11.5705,   // <-- REPLACE (middle right)
+    lng: 104.8985,  // <-- REPLACE
+    floors: {
+      "1": [
+        { room: "B101", name: "Sample class one" },
+      ],
+      "2": [
+        { room: "B201", name: "Sample class two" },
+      ],
+    },
+  },
+  {
+    id: "C",
+    name: "Building C",
+    lat: 11.5715,   // <-- REPLACE (middle back, top middle)
+    lng: 104.8970,  // <-- REPLACE
+    floors: {
+      "1": [
+        { room: "C101", name: "Sample class one" },
+      ],
+      "2": [
+        { room: "C201", name: "Sample class two" },
+      ],
+    },
+  },
+];
+
+/* ======================= END OF EDITABLE BLOCK ======================= */
+
+
+/* ---------- helpers ---------- */
+const $ = (id) => document.getElementById(id);
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+function floorKeys(b) {
+  return Object.keys(b.floors).sort((a, c) =>
+    a.localeCompare(c, undefined, { numeric: true }));
+}
+function floorLabel(k) { return /^\d+$/.test(k) ? "Floor " + k : k; }
+
+document.title = MAP_TITLE;
+$("title").textContent = MAP_TITLE;
+
+/* ---------- map locked to campus ---------- */
+const bounds = L.latLngBounds(CAMPUS_SOUTH_WEST, CAMPUS_NORTH_EAST);
+const map = L.map("map", {
+  maxBounds: bounds.pad(0.1),
+  maxBoundsViscosity: 1.0,
+  maxZoom: 20,
+  zoomControl: true,
+});
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxNativeZoom: 19,
+  maxZoom: 20,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+}).addTo(map);
+map.fitBounds(bounds);
+map.setMinZoom(map.getZoom());   // can't zoom out past the campus view
+
+L.rectangle(bounds, { color: "#f0a81c", weight: 2, fill: false, dashArray: "6 6", interactive: false }).addTo(map);
+
+/* ---------- state ---------- */
+let sel = { b: null, f: null, hl: null };
+const markers = [];
+
+BUILDINGS.forEach((b, i) => {
+  const icon = L.divIcon({
+    className: "",
+    html: '<div class="pin" id="pin' + i + '"><span></span></div>',
+    iconSize: [38, 38],
+    iconAnchor: [10, 38],
+  });
+  const m = L.marker([b.lat, b.lng], { icon, title: b.name, keyboard: true }).addTo(map);
+  m.bindTooltip(b.name, { permanent: true, direction: "right", offset: [18, -20], className: "bname" });
+  m.on("click", () => select(i));
+  m.on("add", () => { const s = document.querySelector("#pin" + i + " span"); if (s) s.textContent = b.id; });
+  markers.push(m);
+});
+
+/* ---------- panel ---------- */
+function select(bi, floor, hl, fly = true) {
+  const b = BUILDINGS[bi];
+  const keys = floorKeys(b);
+  sel = { b: bi, f: floor && b.floors[floor] ? floor : keys[0], hl: hl || null };
+  render();
+  if (fly) map.flyTo([b.lat, b.lng], Math.max(map.getZoom(), 19), { duration: 0.6 });
+}
+
+function render() {
+  const tabs = $("tabs"), floors = $("floors"), classes = $("classes");
+  tabs.replaceChildren(); floors.replaceChildren(); classes.replaceChildren();
+
+  BUILDINGS.forEach((b, i) => {
+    const c = el("button", "chip", b.name);
+    c.setAttribute("aria-pressed", String(sel.b === i));
+    c.onclick = () => select(i);
+    tabs.appendChild(c);
+    const pin = $("pin" + i);
+    if (pin) pin.classList.toggle("active", sel.b === i);
+  });
+
+  if (sel.b === null) {
+    floors.style.display = "none";
+    classes.appendChild(el("p", "hint", "Tap a building to see which classes are on each floor."));
+    return;
+  }
+
+  floors.style.display = "";
+  const b = BUILDINGS[sel.b];
+  floorKeys(b).forEach((k) => {
+    const c = el("button", "chip floor", floorLabel(k));
+    c.setAttribute("aria-pressed", String(sel.f === k));
+    c.onclick = () => { sel.f = k; sel.hl = null; render(); };
+    floors.appendChild(c);
+  });
+
+  classes.appendChild(el("h2", "", b.name + " · " + floorLabel(sel.f)));
+  const ul = el("ul");
+  const list = b.floors[sel.f] || [];
+  if (!list.length) ul.appendChild(el("li", "", "No classes listed on this floor."));
+  list.forEach((c) => {
+    const li = el("li", c.room === sel.hl ? "hl" : "");
+    li.appendChild(el("b", "", c.room));
+    li.appendChild(el("span", "", c.name));
+    ul.appendChild(li);
+  });
+  classes.appendChild(ul);
+  const hl = ul.querySelector(".hl");
+  if (hl) hl.scrollIntoView({ block: "nearest" });
+}
+
+/* ---------- search ---------- */
+const searchBox = $("search"), results = $("results");
+searchBox.addEventListener("input", () => {
+  const q = searchBox.value.trim().toLowerCase();
+  results.replaceChildren();
+  if (!q) { results.style.display = "none"; return; }
+
+  const hits = [];
+  BUILDINGS.forEach((b, bi) => floorKeys(b).forEach((f) => b.floors[f].forEach((c) => {
+    if ((c.room + " " + c.name).toLowerCase().includes(q)) hits.push({ bi, f, c });
+  })));
+
+  results.style.display = "block";
+  if (!hits.length) { results.appendChild(el("div", "none", "No match. Try a room number like A001.")); return; }
+  hits.slice(0, 12).forEach(({ bi, f, c }) => {
+    const btn = el("button", "", c.room + " · " + c.name);
+    btn.appendChild(el("small", "", BUILDINGS[bi].name + ", " + floorLabel(f)));
+    btn.onclick = () => {
+      select(bi, f, c.room);
+      searchBox.value = "";
+      results.style.display = "none";
+    };
+    results.appendChild(btn);
+  });
+});
+document.addEventListener("click", (e) => {
+  if (!results.contains(e.target) && e.target !== searchBox) results.style.display = "none";
+});
+
+/* ---------- live location ---------- */
+let meMarker = null, watching = false, firstFix = true;
+const locBtn = $("locBtn"), toastEl = $("toast");
+let toastTimer;
+function toast(msg) {
+  toastEl.textContent = msg; toastEl.style.display = "block";
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (toastEl.style.display = "none"), 4000);
+}
+
+locBtn.onclick = () => {
+  if (watching) {
+    map.stopLocate(); watching = false; firstFix = true;
+    locBtn.setAttribute("aria-pressed", "false");
+    if (meMarker) { map.removeLayer(meMarker); meMarker = null; }
+    return;
+  }
+  if (!navigator.geolocation) { toast("This browser can't share your location."); return; }
+  watching = true;
+  locBtn.setAttribute("aria-pressed", "true");
+  map.locate({ watch: true, enableHighAccuracy: true, setView: false });
+};
+
+map.on("locationfound", (e) => {
+  if (!bounds.contains(e.latlng)) {
+    if (meMarker) { map.removeLayer(meMarker); meMarker = null; }
+    if (firstFix) toast("You're outside the campus. The map only covers CADT.");
+    firstFix = false;
+    return;
+  }
+  if (!meMarker) {
+    meMarker = L.marker(e.latlng, {
+      icon: L.divIcon({ className: "", html: '<div class="me"></div>', iconSize: [16, 16] }),
+      interactive: false,
+    }).addTo(map);
+  } else {
+    meMarker.setLatLng(e.latlng);
+  }
+  if (firstFix) { map.flyTo(e.latlng, Math.max(map.getZoom(), 19)); firstFix = false; }
+});
+map.on("locationerror", () => {
+  watching = false; firstFix = true;
+  locBtn.setAttribute("aria-pressed", "false");
+  toast("Location is blocked. Allow location access for this site and try again.");
+});
+
+render();
+</script>
+</body>
+</html>
