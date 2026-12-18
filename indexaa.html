@@ -151,52 +151,68 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script>
-/* =====================================================================
-   EDIT THIS BLOCK — everything you need to change is between here and
-   the line that says "END OF EDITABLE BLOCK".
-   ===================================================================== */
+
 
 const MAP_TITLE = "CADT Campus Map";
 
-/* The map is locked to the area inside these four corners, so nobody can
-   scroll away from campus. Right-click a corner in Google Maps and click the
-   numbers at the top of the menu to copy them.
-   Format: [latitude, longitude]                                          */
+
 const CORNER_BOTTOM_LEFT  = [11.652717, 104.911602];
 const CORNER_BOTTOM_RIGHT = [11.652855, 104.912196];
 const CORNER_TOP_RIGHT    = [11.654725, 104.911689];
 const CORNER_TOP_LEFT     = [11.654570, 104.911029];
 
-/* One entry per building.
-   lat / lng : right-click the building in Google Maps and copy the numbers.
-   floors    : the key is the floor name shown on the button ("1", "2", "Ground"...).
-               Each class is { room: "A101", name: "Class name" }.
-               Add or delete lines freely; keep the commas between items.      */
+  
 const BUILDINGS = [
   {
     id: "A",
-    name: "Building A",
+    name: "IDT BUILDING",
     lat: 11.652965,
     lng: 104.911906,
     floors: {
       "1": [
-        { room: "A001", name: "Sample class one" },
-        { room: "A002", name: "Sample class two" },
-        { room: "A003", name: "Sample class three" },
-        { room: "A004", name: "Sample class four" },
+        { room: "A001", name: "Laboratory" },
+        { room: "A002", name: "..." },
+        { room: "A003", name: "Deputy Director General" },
+        { room: "A004", name: "..." },
+        { room: "A005", name: "Student Affairs Unit" },
+        { room: "A006", name: "..." },
+        { room: "A007", name: "Classroom" },
+        { room: "A008", name: "Classroom" },
+        { room: "A009", name: "Classroom" },
+        { room: "A010", name: "Classroom" },
       ],
       "2": [
-        { room: "A101", name: "Sample class five" },
-        { room: "A102", name: "Sample class six" },
+        { room: "A101", name: "Faculty" },
+        { room: "A102", name: "..." },
+        { room: "A103", name: "Vice President,CADT" },
+        { room: "A104", name: "Kitchen" },
+        { room: "A105", name: "Deputy Director General" },
+        { room: "A106", name: "Studio Room" },
+        { room: "A107", name: "Meeting Room" },
+        { room: "A108", name: "Deputy Director General" },
+        { room: "A109", name: "Meeting Room" },
+        { room: "A110", name: "Studio Room" },
+        { room: "A111", name: "Lecturer's Lounge" },
+        { room: "A112", name: "Laboratory" },
+        { room: "A113", name: "Laboratory" },
+        { room: "A114", name: "Laboratory" },
       ],
       "3": [
-        { room: "A201", name: "Sample class seven" },
+        { room: "A201", name: "Classroom" },
+        { room: "A202", name: "Student Association" },
+        { room: "A203", name: "Classroom" },
+        { room: "A204", name: "Conference Hall" },
+        { room: "A205", name: "Classroom" },
+        { room: "A206", name: "Laboratory" },
+        { room: "A207", name: "Classroom" },
+        { room: "A208", name: "Laboratory" },
+        { room: "A209", name: "Classroom" },
       ],
     },
   },
   {
     id: "B",
-    name: "Building B",
+    name: "IDG BUILDING",
     lat: 11.653567,
     lng: 104.911962,
     floors: {
@@ -223,7 +239,7 @@ const BUILDINGS = [
     },
   },
   {
-    /* A place without classes: leave floors empty and write a short note instead */
+    
     id: "CC",
     name: "CodeCup",
     lat: 11.654062,
